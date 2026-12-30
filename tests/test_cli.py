@@ -240,6 +240,49 @@ class FileTests(unittest.TestCase):
             err, f"pasteplain: error: {missing}: no such file\n"
         )
 
+    def test_check_directory_in_path_order(self):
+        folder = self.dir / "a folder"
+        folder.mkdir()
+        nested = folder / "nested.md"
+        nested.write_bytes(b"plain")
+        code, out, err = run_cli(["--check", "--json", str(self.dir)])
+        self.assertEqual((code, err), (1, ""))
+        entries = json.loads(out)["files"]
+        self.assertEqual([item["path"] for item in entries],
+                         [str(nested), str(self.clean), str(self.dirty)])
+        self.assertEqual([item["changed"] for item in entries], [False, False, True])
+
+    def test_directory_skips_binary_and_ignored_subtrees(self):
+        binary = self.dir / "image.bin"
+        binary.write_bytes(b"\xff\xfe")
+        ignored = []
+        for name in (".git", ".venv", "node_modules", "__pycache__"):
+            folder = self.dir / name
+            folder.mkdir()
+            copy = folder / "dirty.md"
+            copy.write_bytes(self.dirty.read_bytes())
+            ignored.append(copy)
+        original = self.dirty.read_bytes()
+        stamp = self.clean.stat().st_mtime_ns
+        self.assertEqual(run_cli(["--in-place", str(self.dir)])[0], 0)
+        self.assertNotEqual(self.dirty.read_bytes(), original)
+        self.assertEqual(self.clean.stat().st_mtime_ns, stamp)
+        self.assertEqual(binary.read_bytes(), b"\xff\xfe")
+        for copy in ignored:
+            self.assertEqual(copy.read_bytes(), original)
+        code, out, err = run_cli(["--check", str(self.dir)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out.decode().splitlines(),
+                         [f"{self.clean}: clean", f"{self.dirty}: clean"])
+        self.assertEqual(run_cli(["--check", str(binary)])[0], 2)
+
+    def test_empty_directory_and_stdin(self):
+        empty = self.dir / "empty"
+        empty.mkdir()
+        self.assertEqual(run_cli(["--check", str(empty)]), (0, b"", ""))
+        self.assertEqual(run_cli(["--check", str(empty), "-"], b"plain"),
+                         (0, b"standard input: clean\n", ""))
+
     def test_directory_as_file(self):
         code, _, err = run_cli([str(self.dir)])
         self.assertEqual(code, 2)
