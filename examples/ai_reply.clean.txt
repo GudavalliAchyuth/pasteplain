@@ -1,0 +1,8 @@
+Sure! Here's a quick fix -- run these commands in your terminal:
+
+    npm install --save-dev eslint...
+    echo "done"  # don't forget the "-" flag
+
+Two details: the config uses a non-breaking hyphen and a non-breaking space before kg (10 kg). Also drop the odd zero-width space after this word: invisible.
+
+And remember it is -5 degrees outside.
