@@ -98,6 +98,8 @@ Options:
 | `--keep-joiners` | Keep ZWNJ and ZWJ, which some writing systems and emoji sequences need. |
 | `--em-dash single` | Turn em dash and horizontal bar into `-` instead of `--`. |
 
+Use `pasteplain --check docs/` to preview changes before running `pasteplain --in-place docs/`. Both modes scan regular files recursively in sorted path order. Scans skip hidden subdirectories, `node_modules`, `__pycache__`, symbolic links inside the tree, files containing NUL bytes and files that are not valid UTF-8. An explicitly named non-UTF-8 file still returns exit code 2.
+
 Exit codes: `0` when the input is clean or was cleaned, `1` when `--check` finds changes, `2` for usage or input errors.
 
 ## In pre-commit and CI
@@ -157,7 +159,7 @@ Please follow the [GitHub Community Guidelines](https://docs.github.com/en/site-
 
 ## Notes and limits
 
-- Text only: input must be UTF-8. Non-UTF-8 input is rejected with exit code 2 instead of being guessed. Stdout is written as raw UTF-8, so CRLF and other bytes are not translated.
+- Text only: input must be UTF-8. Explicit non-UTF-8 input is rejected with exit code 2 instead of being guessed. Stdout is written as raw UTF-8, so CRLF and other bytes are not translated.
 - Em dash becomes `--` by default because auto-correct most often produces it from `--`. Use `--em-dash single` if you prefer `-`.
 - ZWJ and ZWNJ are removed by default because they break code invisibly. Use `--keep-joiners` for emoji and languages that need them.
 - Cleaning is idempotent: run it twice and nothing changes.
