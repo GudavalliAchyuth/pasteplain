@@ -1,0 +1,6 @@
+- id: pasteplain
+  name: pasteplain
+  description: Replace smart quotes, dashes, invisible characters and bidi controls with plain ASCII.
+  entry: pasteplain --in-place
+  language: python
+  types: [text]
