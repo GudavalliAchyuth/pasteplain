@@ -7,7 +7,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import BinaryIO, List, Optional, Sequence, TextIO, Tuple
+from typing import BinaryIO, Iterator, List, Optional, Sequence, TextIO, Tuple
 
 from . import __version__
 from .cleaner import CleanResult, clean_text
@@ -120,6 +120,42 @@ def _read_input(path: str, stdin: BinaryIO) -> str:
     return _decode(data, path)
 
 
+def _walk_error(exc: OSError) -> None:
+    raise UsageError(f"{exc.filename}: {exc.strerror or exc}") from None
+
+
+def _inputs(paths: Sequence[str], stdin: BinaryIO) -> Iterator[Tuple[str, str]]:
+    """Expand directory operands only for check and in-place modes."""
+    for path in paths:
+        if path == "-" or not Path(path).is_dir():
+            yield path, _read_input(path, stdin)
+            continue
+
+        files: List[str] = []
+        for root, dirs, names in os.walk(path, onerror=_walk_error):
+            dirs[:] = [
+                name for name in dirs
+                if not name.startswith(".") and name not in {"node_modules", "__pycache__"}
+            ]
+            for name in names:
+                target = Path(root) / name
+                if not target.is_symlink() and target.is_file():
+                    files.append(os.path.join(root, name))
+
+        for filename in sorted(files):
+            try:
+                data = Path(filename).read_bytes()
+            except OSError as exc:
+                raise UsageError(f"{filename}: {exc.strerror or exc}") from None
+            if b"\x00" in data:
+                continue
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            yield filename, text
+
+
 def _label(path: str) -> str:
     return "standard input" if path == "-" else path
 
@@ -168,8 +204,8 @@ def _run(
     options = {"keep_joiners": args.keep_joiners, "em_dash": args.em_dash}
 
     if args.in_place:
-        for path in paths:
-            result = clean_text(_read_input(path, stdin), **options)
+        for path, text in _inputs(paths, stdin):
+            result = clean_text(text, **options)
             if result.changed:
                 try:
                     Path(path).write_bytes(result.text.encode("utf-8"))
@@ -181,9 +217,9 @@ def _run(
 
     if args.check:
         entries: List[Tuple[str, CleanResult]] = []
-        for path in paths:
+        for path, text in _inputs(paths, stdin):
             label = _label(path)
-            result = clean_text(_read_input(path, stdin), **options)
+            result = clean_text(text, **options)
             entries.append((label, result))
         any_changed = any(result.changed for _, result in entries)
         if args.json_output:
